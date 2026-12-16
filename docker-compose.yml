@@ -72,7 +72,7 @@ services:
     hostname: spark-worker
     depends_on:
       - spark-master
-    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "2", "--memory", "4G"]
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "2", "--memory", "4G", "--work-dir", "/tmp/spark-work"]
 
   pyspark-notebook:
     <<: *spark
