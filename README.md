@@ -9,17 +9,7 @@ Nous voulions répondre à deux questions :
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A["Archives NASA (CSV)"] --> B["HDFS : données brutes"]
-    B --> C["Spark batch"]
-    C --> D["HDFS : résultats Parquet"]
-    E["Détections FIRMS récentes"] --> F["Producteur Python"]
-    F --> G["Kafka : fire-events"]
-    G --> H["Spark Streaming"]
-    H --> D
-    D --> I["Dashboard Streamlit"]
-```
+![Architecture de FireWatch : le batch et le streaming écrivent leurs résultats dans HDFS, puis le dashboard les affiche](docs/images/architecture.png)
 
 | Outil | Pourquoi nous l'utilisons |
 |---|---|
@@ -91,7 +81,7 @@ Dans un deuxième terminal, lancer le dashboard :
 docker compose exec pyspark-notebook streamlit run work/dashboard/app.py --server.port 8501
 ```
 
-Il y a environ 200 000 détections par jour dans le monde : le streaming met quelques minutes à tout traiter la première fois.
+Le fichier de la NASA peut contenir environ 200 000 détections, soit un jour et demi de données dans le monde : le streaming met quelques minutes à tout traiter la première fois.
 
 Le producteur a trois modes :
 

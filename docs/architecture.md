@@ -1,16 +1,6 @@
 # Architecture
 
-```mermaid
-flowchart LR
-    A["Fichiers NASA historiques"] --> B["Volume data/raw"]
-    B --> C["HDFS"]
-    D["Flux FIRMS temps réel"] --> E["Kafka"]
-    C --> F["Spark batch"]
-    E --> G["Spark Streaming"]
-    F --> H["Données préparées"]
-    G --> H
-    H --> I["Dashboard"]
-```
+![Architecture de FireWatch : le batch et le streaming écrivent leurs résultats dans HDFS, puis le dashboard les affiche](images/architecture.png)
 
 Les choix faits en groupe sont :
 
