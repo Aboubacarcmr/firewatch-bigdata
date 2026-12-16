@@ -14,11 +14,11 @@ flowchart LR
     A["Archives NASA (CSV)"] --> B["HDFS : données brutes"]
     B --> C["Spark batch"]
     C --> D["HDFS : résultats Parquet"]
-    E["API FIRMS ou démo"] --> F["Producteur Python"]
+    E["Détections FIRMS récentes"] --> F["Producteur Python"]
     F --> G["Kafka : fire-events"]
     G --> H["Spark Streaming"]
     H --> D
-    D --> I["Dashboard Streamlit (temps réel)"]
+    D --> I["Dashboard Streamlit"]
 ```
 
 | Outil | Pourquoi nous l'utilisons |
@@ -69,13 +69,13 @@ On doit voir 6 conteneurs. Les conteneurs Spark peuvent être indiqués `unhealt
 
 ### 2. Partie temps réel
 
-Créer le topic Kafka et envoyer les données de démonstration :
+Créer le topic Kafka et envoyer les vraies détections des dernières 24 heures :
 
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
   --create --if-not-exists --topic fire-events --partitions 3 --replication-factor 1
 
-docker compose exec pyspark-notebook python work/scripts/firms_producer.py --mode demo --once
+docker compose exec pyspark-notebook python work/scripts/firms_producer.py --mode public --once
 ```
 
 Lancer le streaming et laisser ce terminal ouvert :
@@ -91,13 +91,23 @@ Dans un deuxième terminal, lancer le dashboard :
 docker compose exec pyspark-notebook streamlit run work/dashboard/app.py --server.port 8501
 ```
 
-La démo envoie 148 messages, dont 5 doublons et 3 messages invalides ajoutés exprès. Au premier lancement, le dashboard doit donc afficher **140 détections**.
+Il y a environ 200 000 détections par jour dans le monde : le streaming met quelques minutes à tout traiter la première fois.
 
-Pour avoir de vraies données, demander une [clé FIRMS gratuite](https://firms.modaps.eosdis.nasa.gov/api/map_key/), la mettre dans `.env`, relancer `docker compose up -d`, puis :
+Le producteur a trois modes :
 
-```bash
-docker compose exec pyspark-notebook python work/scripts/firms_producer.py --mode api
-```
+| Mode | Données | Clé NASA |
+|---|---|---|
+| `--mode public` | vraies détections des dernières 24 heures | non |
+| `--mode api` | vraies détections, avec choix du nombre de jours | oui, [gratuite](https://firms.modaps.eosdis.nasa.gov/api/map_key/), à mettre dans `.env` |
+| `--mode demo` | 140 détections fictives, pour tester sans Internet | non |
+
+Sans l'option `--once`, le producteur continue et cherche les nouveautés toutes les 10 minutes.
+
+Le dashboard a trois onglets :
+
+- **Temps réel** : les détections récentes traitées par Spark Streaming ;
+- **Historique** : les statistiques par mois, par jour et par zone calculées par le batch ;
+- **HDFS** : la taille et le nombre de fichiers de chaque dossier.
 
 ### 3. Partie batch
 
@@ -119,6 +129,8 @@ docker compose --profile init run --rm -e DOWNLOAD_NASA=1 init-data
 docker compose exec pyspark-notebook spark-submit work/jobs/load_historical_to_hdfs.py
 docker compose exec pyspark-notebook work/scripts/run_batch.sh
 ```
+
+Recharger ensuite la page du dashboard : les résultats sont dans l'onglet **Historique**.
 
 ### 4. Vérifier les résultats
 
@@ -159,7 +171,7 @@ La puissance d'un feu s'appelle la FRP (*Fire Radiative Power*) et se mesure en 
 
 ## Limites et améliorations possibles
 
-- Le dashboard montre seulement le temps réel. On pourrait y ajouter les statistiques historiques.
+- Les fichiers de la NASA arrivent plusieurs heures après le passage du satellite : notre « temps réel » dépend de ce délai.
 - HDFS et Kafka tournent sur une seule machine, sans réplication : c'est suffisant pour un projet de cours, pas pour une vraie production.
 - Un satellite détecte des points chauds, pas toujours des incendies : une usine ou un volcan peut apparaître dans les données.
 

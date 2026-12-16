@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    A["API NASA FIRMS ou fichier de démo"] --> B["firms_producer.py"]
+    A["Fichiers publics FIRMS, API ou démo"] --> B["firms_producer.py"]
     B --> C["Kafka : fire-events"]
     C --> D["stream_fire_events.py"]
     D --> E["HDFS : events et agg_10min"]
@@ -12,11 +12,11 @@ flowchart LR
 ## Prérequis
 
 1. Docker et Docker Compose.
-2. Pour les données réelles, une clé FIRMS gratuite à demander sur <https://firms.modaps.eosdis.nasa.gov/api/map_key/>. Le mode démo n'en a pas besoin.
-3. Copier le modèle de configuration, puis renseigner `FIRMS_MAP_KEY` dans `.env` :
+2. Seulement pour le mode `api`, une clé FIRMS gratuite à demander sur <https://firms.modaps.eosdis.nasa.gov/api/map_key/>. Les modes `public` et `demo` n'en ont pas besoin.
+3. Copier le modèle de configuration, puis renseigner `FIRMS_MAP_KEY` dans `.env` si on a une clé :
 
    ```bash
-   cp .env.example .env
+   cp -n .env.example .env
    ```
 
 Le fichier `.env` est ignoré par Git. La clé ne doit jamais être commitée.
@@ -38,6 +38,12 @@ Le `chmod` permet à l'utilisateur du conteneur d'écrire les checkpoints dans l
 
 ### 2. Alimenter Kafka
 
+Avec les vraies détections des dernières 24 heures, sans clé :
+
+```bash
+docker compose exec pyspark-notebook python work/scripts/firms_producer.py --mode public
+```
+
 Avec les données de démonstration :
 
 ```bash
@@ -55,7 +61,7 @@ docker compose exec pyspark-notebook python work/scripts/firms_producer.py --mod
 | `--interval` | secondes entre deux lectures | `600` |
 | `--zone` | `world` ou `ouest,sud,est,nord` | `world` |
 | `--sources` | capteurs FIRMS, séparés par des virgules | les trois capteurs VIIRS |
-| `--days` | nombre de jours relus (1 à 5) | `1` |
+| `--days` | nombre de jours relus (1 à 5), mode `api` seulement | `1` |
 | `--once` | un seul envoi, puis arrêt | désactivé |
 
 Pour une zone qui commence par un nombre négatif, écrire `--zone=-10,35,30,60`.
@@ -139,18 +145,21 @@ docker compose exec pyspark-notebook python -m unittest discover work/tests
 
 ## Repartir de zéro
 
-Arrêter le streaming, puis supprimer les résultats **et** les checkpoints. Supprimer seulement l'un des deux donnerait des résultats incohérents.
+À faire par exemple pour retirer les données de démonstration. Arrêter le streaming et le producteur, puis supprimer les résultats, les checkpoints **et** le topic. En garder un seul donnerait des résultats incohérents.
 
 ```bash
 docker compose exec namenode hdfs dfs -rm -r /firewatch/processed/stream
 docker compose exec pyspark-notebook rm -rf work/checkpoints/stream
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --delete --topic fire-events
 ```
+
+Recréer ensuite le topic avec la commande de l'étape 1.
 
 ## Problèmes fréquents
 
 | Symptôme | Solution |
 |---|---|
-| `FIRMS_MAP_KEY est vide` | compléter `.env`, relancer `docker compose up -d`, ou utiliser `--mode demo` |
+| `FIRMS_MAP_KEY est vide` | compléter `.env`, relancer `docker compose up -d`, ou utiliser `--mode public` |
 | Erreur HTTP 400 de l'API | vérifier la clé, la zone et le nom des sources |
 | `UnknownTopicOrPartitionException` | créer le topic (étape 1) avant le streaming |
 | `Permission denied` sur les checkpoints | refaire le `chmod` de l'étape 1 |
