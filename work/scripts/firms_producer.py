@@ -145,12 +145,12 @@ def load_demo():
 def create_producer(bootstrap):
     from kafka import KafkaProducer
 
-    return KafkaProducer(
-        bootstrap_servers=bootstrap,
-        acks="all",
-        key_serializer=lambda key: key.encode("utf-8"),
-        value_serializer=lambda value: json.dumps(value).encode("utf-8"),
-    )
+    return KafkaProducer(bootstrap_servers=bootstrap, acks="all")
+
+
+def send(producer, topic, key, value):
+    """Envoie un message JSON. La clé garde une même détection dans une même partition."""
+    return producer.send(topic, key=key.encode("utf-8"), value=json.dumps(value).encode("utf-8"))
 
 
 def publish(producer, topic, events, seen):
@@ -159,8 +159,7 @@ def publish(producer, topic, events, seen):
     for event in events:
         if event["event_id"] in seen:
             continue
-        # La clé Kafka garde une même détection dans une même partition.
-        futures.append((event, producer.send(topic, key=event["event_id"], value=event)))
+        futures.append((event, send(producer, topic, event["event_id"], event)))
     producer.flush(timeout=60)
     for event, future in futures:
         future.get(timeout=60)  # lève une erreur si Kafka a refusé le message
@@ -177,7 +176,7 @@ def publish_bad_events(producer, topic, events):
         {**events[0], "event_id": "demo-sans-frp", "frp": None},
     ]
     for event in duplicates + invalid:
-        producer.send(topic, key=event.get("event_id", "invalide"), value=event)
+        send(producer, topic, event.get("event_id", "invalide"), event)
     producer.flush(timeout=60)
     log.info("Démo : %d doublons et %d messages invalides ajoutés", len(duplicates), len(invalid))
 
