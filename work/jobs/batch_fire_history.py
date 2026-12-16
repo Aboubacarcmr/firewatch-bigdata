@@ -12,6 +12,17 @@ DEFAULT_HDFS_INPUT = "hdfs://namenode:9000/firewatch/raw/nasa"
 DEFAULT_HDFS_OUTPUT = "hdfs://namenode:9000/firewatch/processed/batch"
 DEFAULT_SPARK_MASTER = "spark://spark-master:7077"
 
+# Mêmes noms de satellites que dans work/scripts/firms_producer.py.
+SATELLITE_NAMES = {
+    "N": "Suomi-NPP",
+    "N20": "NOAA-20",
+    "1": "NOAA-20",
+    "N21": "NOAA-21",
+    "2": "NOAA-21",
+    "A": "Aqua",
+    "T": "Terra",
+}
+
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -27,6 +38,36 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def read_archives(spark: SparkSession, path: str) -> DataFrame:
+    """Lit les CSV sans perdre de ligne, même quand un gros fichier est découpé.
+
+    Dans HDFS, seul le premier morceau d'un fichier contient l'en-tête. Avec l'option
+    header=True, Spark supprimerait la première ligne de chaque morceau : on cherche
+    donc l'en-tête nous-mêmes, puis on retire les lignes d'en-tête.
+    """
+
+    lines = spark.read.text(path)
+    headers = [
+        row["value"].strip().lower()
+        for row in lines.filter(F.lower("value").startswith("latitude,")).distinct().collect()
+    ]
+    if not headers:
+        raise RuntimeError("Aucun en-tête CSV FIRMS trouvé dans les fichiers.")
+
+    # Les fichiers récents n'ont pas la dernière colonne « type » : on garde l'en-tête
+    # le plus long, et les autres doivent avoir les mêmes colonnes dans le même ordre.
+    def comparable(header: str) -> str:
+        return header.replace("bright_ti4", "brightness").replace("bright_ti5", "bright_t31")
+
+    header = max(headers, key=lambda value: value.count(","))
+    if any(not comparable(header).startswith(comparable(other)) for other in headers):
+        raise RuntimeError("Les fichiers n'ont pas tous les mêmes colonnes.")
+
+    schema = ", ".join(f"`{column.strip()}` string" for column in header.split(","))
+    raw = spark.read.schema(schema).option("mode", "PERMISSIVE").csv(path)
+    return raw.filter(F.lower("latitude") != "latitude")
+
+
 def first_existing_column(frame: DataFrame, candidates: Iterable[str]):
     """Renvoie la première colonne disponible, sans dépendre de la casse du CSV."""
 
@@ -40,20 +81,17 @@ def first_existing_column(frame: DataFrame, candidates: Iterable[str]):
 def normalise_events(raw: DataFrame) -> DataFrame:
     """Transforme les colonnes FIRMS en un schéma commun au projet."""
 
+    satellite_map = F.create_map(*[F.lit(text) for pair in SATELLITE_NAMES.items() for text in pair])
     latitude = first_existing_column(raw, ["latitude"]).cast("double")
     longitude = first_existing_column(raw, ["longitude"]).cast("double")
     date_value = F.to_date(first_existing_column(raw, ["acq_date", "date"]))
     time_digits = F.regexp_replace(
         first_existing_column(raw, ["acq_time", "time"]).cast("string"), r"\.0$", ""
     )
-    time_value = F.concat(
-        F.substring(F.lpad(time_digits, 4, "0"), 1, 2),
-        F.lit(":"),
-        F.substring(F.lpad(time_digits, 4, "0"), 3, 2),
-    )
+    time_value = F.lpad(time_digits, 4, "0")
+    satellite_code = first_existing_column(raw, ["satellite", "platform"]).cast("string")
     satellite = F.coalesce(
-        first_existing_column(raw, ["satellite", "platform"]).cast("string"),
-        F.lit("non_renseigne"),
+        satellite_map[F.trim(satellite_code)], satellite_code, F.lit("non_renseigne")
     )
     brightness = F.coalesce(
         first_existing_column(raw, ["bright_ti4", "brightness", "bright_ti5"]).cast(
@@ -61,7 +99,20 @@ def normalise_events(raw: DataFrame) -> DataFrame:
         ),
         F.lit(None).cast("double"),
     )
-    confidence = first_existing_column(raw, ["confidence"]).cast("string")
+    # VIIRS donne l/n/h, MODIS un pourcentage : on garde trois niveaux.
+    confidence_value = F.lower(
+        F.trim(first_existing_column(raw, ["confidence"]).cast("string"))
+    )
+    confidence_percent = confidence_value.cast("int")
+    confidence = (
+        F.when(confidence_percent < 30, "low")
+        .when(confidence_percent < 80, "nominal")
+        .when(confidence_percent >= 80, "high")
+        .when(confidence_value == "l", "low")
+        .when(confidence_value == "n", "nominal")
+        .when(confidence_value == "h", "high")
+        .otherwise(confidence_value)
+    )
     frp = first_existing_column(raw, ["frp", "fire_radiative_power"]).cast("double")
 
     standardised = raw.select(
@@ -86,22 +137,21 @@ def normalise_events(raw: DataFrame) -> DataFrame:
     return (
         valid_events.withColumn(
             "event_id",
+            # Même règle que le producteur Kafka : voir docs/realtime.md.
             F.sha2(
                 F.concat_ws(
                     "|",
-                    F.col("source"),
                     F.col("satellite"),
-                    F.round(F.col("latitude"), 6).cast("string"),
-                    F.round(F.col("longitude"), 6).cast("string"),
+                    F.format_string("%.5f", F.col("latitude")),
+                    F.format_string("%.5f", F.col("longitude")),
                     F.date_format(F.col("acq_date"), "yyyy-MM-dd"),
                     F.col("acq_time"),
-                    F.round(F.col("frp"), 3).cast("string"),
                 ),
                 256,
             ),
         )
         .dropDuplicates(["event_id"])
-        .withColumn("event_ts", F.to_timestamp(F.concat_ws(" ", "acq_date", "acq_time")))
+        .withColumn("event_ts", F.to_timestamp(F.concat_ws(" ", "acq_date", "acq_time"), "yyyy-MM-dd HHmm"))
         .withColumn("ingestion_ts", F.current_timestamp())
         .withColumn("year", F.year("acq_date"))
         .withColumn("month", F.date_format("acq_date", "yyyy-MM"))
@@ -172,12 +222,7 @@ def main() -> None:
     )
 
     try:
-        raw = spark.read.option("header", True).option("mode", "PERMISSIVE").csv(args.input)
-        # Chaque fichier source possède son propre en-tête. Les en-têtes intermédiaires
-        # sont donc retirés avant la normalisation.
-        raw = raw.filter(F.lower(F.col("latitude")) != "latitude")
-
-        events = normalise_events(raw).cache()
+        events = normalise_events(read_archives(spark, args.input)).cache()
         event_count = events.count()
         if event_count == 0:
             raise RuntimeError("Aucun événement valide après le nettoyage des données.")

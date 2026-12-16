@@ -106,7 +106,7 @@ Chaque message Kafka est un JSON qui suit le schéma commun :
 | `frp` | puissance du feu en mégawatts |
 | `ingestion_ts` | heure de lecture par le producteur, en UTC |
 
-`event_id` est le SHA-256 du texte `satellite|latitude|longitude|acq_date|acq_time`, avec 5 décimales pour les coordonnées. Le traitement batch doit utiliser la même règle pour que les deux parties soient comparables.
+`event_id` est le SHA-256 du texte `satellite|latitude|longitude|acq_date|acq_time`, avec 5 décimales pour les coordonnées. Le traitement batch utilise la même règle, donc les deux parties sont comparables.
 
 MODIS donne la confiance en pourcentage. Elle est convertie ainsi : moins de 30 pour `low`, de 30 à 79 pour `nominal`, 80 et plus pour `high`.
 
