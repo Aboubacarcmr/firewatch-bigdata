@@ -66,6 +66,12 @@ class ApiTest(unittest.TestCase):
         with patch.object(fp.requests, "get", return_value=Mock(status_code=200, text=VIIRS)):
             self.assertEqual(len(self.fetch()), 1)
 
+    def test_fichier_public_et_zone(self):
+        with patch.object(fp.requests, "get", return_value=Mock(status_code=200, text=VIIRS)):
+            self.assertEqual(len(fp.fetch_public("VIIRS_NOAA20_NRT", "world")), 1)
+            self.assertEqual(len(fp.fetch_public("VIIRS_NOAA20_NRT", "10,40,30,60")), 1)
+            self.assertEqual(len(fp.fetch_public("VIIRS_NOAA20_NRT", "-10,40,10,60")), 0)
+
     def test_la_cle_reste_cachee(self):
         error = requests.ConnectionError("échec sur https://.../CLESECRETE/...")
         reply = Mock(status_code=200, text="Invalid key CLESECRETE")

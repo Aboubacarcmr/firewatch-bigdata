@@ -1,10 +1,12 @@
 """Producteur FireWatch : détections NASA FIRMS -> topic Kafka « fire-events ».
 
-Deux modes :
-  --mode api   interroge l'API FIRMS à intervalles réguliers (clé FIRMS_MAP_KEY) ;
-  --mode demo  rejoue le petit fichier work/demo/fires_demo.csv, sans Internet.
+Trois modes :
+  --mode public  lit les fichiers publics des dernières 24 h, vraies données sans clé ;
+  --mode api     interroge l'API FIRMS (clé FIRMS_MAP_KEY), avec choix des jours ;
+  --mode demo    rejoue le petit fichier fictif work/demo/fires_demo.csv, sans Internet.
 
 Exemples :
+  python firms_producer.py --mode public --once
   python firms_producer.py --mode demo --once
   python firms_producer.py --mode api --interval 600 --zone=-10,35,30,60
 """
@@ -23,6 +25,12 @@ from pathlib import Path
 import requests
 
 API_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+PUBLIC_URL = "https://firms.modaps.eosdis.nasa.gov/data/active_fire"
+PUBLIC_FILES = {
+    "VIIRS_NOAA20_NRT": "noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv",
+    "VIIRS_NOAA21_NRT": "noaa-21-viirs-c2/csv/J2_VIIRS_C2_Global_24h.csv",
+    "VIIRS_SNPP_NRT": "suomi-npp-viirs-c2/csv/SUOMI_VIIRS_C2_Global_24h.csv",
+}
 DEFAULT_SOURCES = "VIIRS_NOAA20_NRT,VIIRS_NOAA21_NRT,VIIRS_SNPP_NRT"
 DEMO_FILE = Path(__file__).resolve().parent.parent / "demo" / "fires_demo.csv"
 
@@ -42,7 +50,7 @@ log = logging.getLogger("firms_producer")
 
 
 class FirmsError(Exception):
-    """L'API FIRMS n'a pas renvoyé de données exploitables."""
+    """FIRMS n'a pas renvoyé de données exploitables."""
 
 
 # --------------------------------------------------------------------------
@@ -107,20 +115,40 @@ def rows_to_events(rows, source):
 # Sources de données
 # --------------------------------------------------------------------------
 def fetch_api(map_key, source, zone, days):
-    """Télécharge les détections récentes. La clé n'apparaît jamais dans les logs."""
+    """Détections récentes demandées à l'API, avec une clé."""
     url = f"{API_URL}/{map_key}/{source}/{zone}/{days}"
+    return rows_to_events(download_csv(url, map_key), source)
+
+
+def fetch_public(source, zone):
+    """Détections des dernières 24 h dans les fichiers publics, sans clé."""
+    if source not in PUBLIC_FILES:
+        raise FirmsError(f"pas de fichier public connu (choix : {', '.join(PUBLIC_FILES)})")
+    events = rows_to_events(download_csv(f"{PUBLIC_URL}/{PUBLIC_FILES[source]}"), source)
+    if zone == "world":
+        return events
+    # Le fichier couvre le monde entier : on garde seulement la zone demandée.
+    west, south, east, north = (float(value) for value in zone.split(","))
+    return [event for event in events
+            if west <= event["longitude"] <= east and south <= event["latitude"] <= north]
+
+
+def download_csv(url, map_key=None):
+    """Télécharge un CSV FIRMS. La clé n'apparaît jamais dans les logs."""
     try:
         response = requests.get(url, timeout=60)
     except requests.RequestException as error:
         # Le message d'origine contient l'URL, donc la clé : on ne le recopie pas.
-        raise FirmsError(f"API injoignable ({type(error).__name__})") from None
+        raise FirmsError(f"FIRMS injoignable ({type(error).__name__})") from None
     if response.status_code != 200:
         raise FirmsError(f"réponse HTTP {response.status_code} (clé ou paramètres à vérifier)")
     if not response.text.startswith("latitude,"):
         # En cas d'erreur, FIRMS peut répondre par une phrase au lieu d'un CSV.
-        message = response.text.strip()[:120].replace(map_key, "***")
+        message = response.text.strip()[:120]
+        if map_key:
+            message = message.replace(map_key, "***")
         raise FirmsError(f"réponse inattendue : {message!r}")
-    return rows_to_events(csv.DictReader(io.StringIO(response.text)), source)
+    return csv.DictReader(io.StringIO(response.text))
 
 
 def load_demo():
@@ -198,18 +226,21 @@ def collect(args, map_key):
     for source in args.sources.split(","):
         source = source.strip()
         try:
-            found = fetch_api(map_key, source, args.zone, args.days)
+            if args.mode == "public":
+                found = fetch_public(source, args.zone)
+            else:
+                found = fetch_api(map_key, source, args.zone, args.days)
             log.info("%s : %d détection(s) reçue(s)", source, len(found))
             events.extend(found)
         except FirmsError as error:
             # Une source en panne ne bloque pas les autres ; nouvel essai au tour suivant.
-            log.error("%s : %s. Le mode --mode demo fonctionne sans l'API.", source, error)
+            log.error("%s : %s. Le mode --mode demo fonctionne sans Internet.", source, error)
     return events
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Publie les détections FIRMS dans Kafka")
-    parser.add_argument("--mode", choices=["api", "demo"], default="api")
+    parser.add_argument("--mode", choices=["public", "api", "demo"], default="public")
     parser.add_argument("--once", action="store_true", help="un seul envoi puis arrêt")
     parser.add_argument("--interval", type=int, default=600, help="secondes entre deux lectures")
     parser.add_argument("--sources", default=DEFAULT_SOURCES)
@@ -226,7 +257,7 @@ def main():
     args = parse_args()
     map_key = os.getenv("FIRMS_MAP_KEY", "").strip()
     if args.mode == "api" and not map_key:
-        raise SystemExit("FIRMS_MAP_KEY est vide : compléter .env ou utiliser --mode demo.")
+        raise SystemExit("FIRMS_MAP_KEY est vide : compléter .env ou utiliser --mode public.")
 
     producer = create_producer(args.bootstrap)
     seen = {}
