@@ -1,13 +1,8 @@
 # Chaîne temps réel
 
-```mermaid
-flowchart LR
-    A["Fichiers publics FIRMS, API ou démo"] --> B["firms_producer.py"]
-    B --> C["Kafka : fire-events"]
-    C --> D["stream_fire_events.py"]
-    D --> E["HDFS : events et agg_10min"]
-    E --> F["Dashboard Streamlit"]
-```
+![Chaîne temps réel : NASA FIRMS, producteur, Kafka, Spark Streaming puis HDFS](images/temps_reel.png)
+
+Le dashboard Streamlit lit ensuite les résultats dans HDFS.
 
 ## Prérequis
 

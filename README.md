@@ -9,17 +9,7 @@ Nous voulions répondre à deux questions :
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A["Archives NASA (CSV)"] --> B["HDFS : données brutes"]
-    B --> C["Spark batch"]
-    C --> D["HDFS : résultats Parquet"]
-    E["Détections FIRMS récentes"] --> F["Producteur Python"]
-    F --> G["Kafka : fire-events"]
-    G --> H["Spark Streaming"]
-    H --> D
-    D --> I["Dashboard Streamlit"]
-```
+![Architecture de FireWatch : le batch et le streaming écrivent leurs résultats dans HDFS, puis le dashboard les affiche](docs/images/architecture.png)
 
 | Outil | Pourquoi nous l'utilisons |
 |---|---|
