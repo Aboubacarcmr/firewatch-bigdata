@@ -33,7 +33,7 @@ sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "$MANIFEST" | while IFS= read 
   file_name=$(basename "$clean_url")
   target="$NASA_DIR/$(printf '%05d' "$index")_$file_name"
 
-  if [ -f "$target" ]; then
+  if [ -f "$target" ] || [ -f "$target.ok" ]; then
     echo "Déjà présent : $target"
     continue
   fi
@@ -41,6 +41,16 @@ sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "$MANIFEST" | while IFS= read 
   echo "Téléchargement : $file_name"
   wget -c -O "$target.part" "$download_url"
   mv "$target.part" "$target"
+
+  # Spark ne lit pas les .zip : on garde seulement les CSV et un marqueur vide,
+  # pour ne pas télécharger l'archive une deuxième fois.
+  case "$target" in
+    *.zip)
+      unzip -o -j "$target" '*.csv' -d "$NASA_DIR"
+      rm "$target"
+      : > "$target.ok"
+      ;;
+  esac
 done
 
 total_kb=$(du -sk "$NASA_DIR" | awk '{print $1}')

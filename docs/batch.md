@@ -19,8 +19,10 @@ Pour respecter le sujet, le périmètre final doit produire plus de 2 Go de fich
 4. Télécharger les fichiers :
 
    ```bash
-   DOWNLOAD_NASA=1 docker compose --profile init run --rm init-data
+   docker compose --profile init run --rm -e DOWNLOAD_NASA=1 init-data
    ```
+
+Les archives `.zip` sont décompressées automatiquement. Le script peut être relancé : les fichiers déjà présents ne sont pas téléchargés une deuxième fois.
 
 Le script vérifie la taille totale des fichiers. Si elle est inférieure à 2 Go, il faut augmenter la période ou le périmètre de la demande NASA.
 
@@ -29,7 +31,7 @@ Le script vérifie la taille totale des fichiers. Si elle est inférieure à 2 G
 Une fois les archives disponibles dans `data/raw/nasa/`, lancer :
 
 ```bash
-docker compose exec pyspark-notebook python /home/jovyan/work/jobs/load_historical_to_hdfs.py
+docker compose exec pyspark-notebook spark-submit /home/jovyan/work/jobs/load_historical_to_hdfs.py
 ```
 
 Les lignes sources sont copiées dans HDFS sous :
@@ -46,7 +48,7 @@ Le script remplace ce dossier à chaque chargement. Il ne faut donc le relancer 
 docker compose exec pyspark-notebook /home/jovyan/work/scripts/run_batch.sh
 ```
 
-Le job normalise les champs NASA FIRMS, retire les lignes sans latitude, longitude, date ou FRP, calcule un identifiant stable et supprime les doublons. Les résultats sont enregistrés dans :
+Le job normalise les champs NASA FIRMS, retire les lignes sans latitude, longitude, date ou FRP, calcule un identifiant stable et supprime les doublons. Le format des événements est le même que dans la partie temps réel : il est décrit dans [realtime.md](realtime.md#format-des-événements). Les résultats sont enregistrés dans :
 
 ```text
 hdfs://namenode:9000/firewatch/processed/batch/events
