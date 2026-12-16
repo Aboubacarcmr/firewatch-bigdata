@@ -34,7 +34,7 @@ def main() -> None:
     args = parse_arguments()
     local_input = Path(args.input).resolve()
 
-    if not local_input.exists() or not any(local_input.iterdir()):
+    if not any(local_input.glob("*.csv")) and not any(local_input.glob("*.csv.gz")):
         raise FileNotFoundError(
             f"Aucune archive trouvée dans {local_input}. "
             "Télécharger d'abord les fichiers NASA avec init.sh."
@@ -49,7 +49,8 @@ def main() -> None:
     try:
         # Le format texte conserve les lignes du CSV. Les fichiers sont alors disponibles
         # dans HDFS et peuvent être relus par le job batch avec le lecteur CSV de Spark.
-        source_uri = local_input.as_uri() + "/*"
+        # Seuls les CSV sont pris : pas les .zip ni les téléchargements incomplets (.part).
+        source_uri = local_input.as_uri() + "/*{.csv,.csv.gz}"
         raw_lines = spark.read.text(source_uri)
 
         if raw_lines.rdd.isEmpty():
