@@ -1,0 +1,11 @@
+# Ce fichier est un modèle : ne pas modifier les lignes avec #.
+#
+# 1. Faire une demande d'archive sur https://firms.modaps.eosdis.nasa.gov/download/
+# 2. Choisir par exemple les données VIIRS NOAA-20, une période et une zone cohérentes.
+# 3. Copier les liens de téléchargement reçus dans un nouveau fichier :
+#    data/config/nasa_archive_urls.txt
+# 4. Un lien par ligne, sans guillemets. Exemple fictif :
+# https://exemple.nasa.gov/archive/firewatch-2019.csv.gz
+# https://exemple.nasa.gov/archive/firewatch-2020.csv.gz
+#
+# Le fichier nasa_archive_urls.txt est ignoré par Git afin de ne pas publier de liens temporaires.
