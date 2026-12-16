@@ -1,0 +1,12 @@
+# Données téléchargées : elles restent dans les volumes locaux, pas dans Git.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Sorties et états temporaires Spark
+work/checkpoints/*
+!work/checkpoints/.gitkeep
+__pycache__/
+*.py[cod]
+.env

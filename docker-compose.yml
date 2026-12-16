@@ -1,0 +1,100 @@
+name: firewatch
+
+x-spark: &spark
+  image: firewatch/pyspark:latest
+  build: ./docker
+  pull_policy: build
+  volumes:
+    - ./work:/home/jovyan/work
+    - ./data:/data
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: firewatch-namenode
+    restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+    environment:
+      CLUSTER_NAME: firewatch
+    env_file: ./hadoop.env
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: firewatch-datanode
+    hostname: datanode
+    restart: unless-stopped
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file: ./hadoop.env
+
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: firewatch-kafka
+    hostname: kafka
+    restart: unless-stopped
+    ports:
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  spark-master:
+    <<: *spark
+    container_name: firewatch-spark-master
+    hostname: spark-master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
+
+  spark-worker:
+    <<: *spark
+    container_name: firewatch-spark-worker
+    hostname: spark-worker
+    depends_on:
+      - spark-master
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "2", "--memory", "4G"]
+
+  pyspark-notebook:
+    <<: *spark
+    container_name: firewatch-notebook
+    hostname: pyspark-notebook
+    depends_on:
+      - spark-master
+      - kafka
+    ports:
+      - "8888:8888"
+      - "4040-4042:4040-4042"
+    command: ["start-notebook.sh", "--IdentityProvider.token="]
+
+  init-data:
+    image: alpine:3.20
+    container_name: firewatch-init-data
+    profiles: ["init"]
+    volumes:
+      - ./data:/data
+      - ./init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
