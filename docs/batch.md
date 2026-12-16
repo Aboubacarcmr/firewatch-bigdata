@@ -26,6 +26,22 @@ Les archives `.zip` sont décompressées automatiquement. Le script peut être r
 
 Le script vérifie la taille totale des fichiers. Si elle est inférieure à 2 Go, il faut augmenter la période ou le périmètre de la demande NASA.
 
+### Sans attendre une demande d'archive
+
+La NASA propose aussi un fichier par pays et par année, en téléchargement direct. Pour atteindre 2 Go, on peut prendre plusieurs années pour des pays où il y a beaucoup de feux :
+
+```bash
+echo "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_Luxembourg.csv" > data/config/nasa_archive_urls.txt
+for annee in 2021 2022 2023; do
+  for pays in Brazil Angola Australia Zambia Mozambique South_Sudan Central_African_Republic Democratic_Republic_of_the_Congo; do
+    echo "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/$annee/viirs-snpp_${annee}_$pays.csv"
+  done
+done >> data/config/nasa_archive_urls.txt
+wc -l data/config/nasa_archive_urls.txt
+```
+
+Lancer ensuite le téléchargement de l'étape 4. S'il n'y a pas encore 2 Go, ajouter une année à la fin de la liste.
+
 ## Charger les fichiers dans HDFS
 
 Une fois les archives disponibles dans `data/raw/nasa/`, lancer :
