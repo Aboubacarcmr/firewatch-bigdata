@@ -42,6 +42,13 @@ wc -l data/config/nasa_archive_urls.txt
 
 Lancer ensuite le téléchargement de l'étape 4. Les fichiers de l'année en cours ne sont pas encore publiés sous cette forme : un lien vers 2026 arrêterait le téléchargement.
 
+### Pourquoi ces années et ces pays
+
+- **2021 à 2025** : cinq années complètes, pour pouvoir les comparer entre elles. Les feux de 2026 sont couverts par la partie temps réel.
+- **Ces huit pays** : ils ont beaucoup de feux, sur trois continents (Afrique, Amérique du Sud, Océanie). Cela permet de dépasser les 2 Go demandés.
+
+Avec cette liste, nous avons obtenu 3,1 Go de fichiers bruts et 42 700 026 détections valides. Le fichier du Luxembourg est un petit fichier d'essai. Les statistiques décrivent donc ces pays, pas le monde entier.
+
 ## Charger les fichiers dans HDFS
 
 Une fois les archives disponibles dans `data/raw/nasa/`, lancer :
