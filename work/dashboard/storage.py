@@ -1,7 +1,7 @@
-"""Lecture des résultats du streaming pour le dashboard.
+"""Lecture des résultats du batch et du streaming pour le dashboard.
 
 Le dashboard lit HDFS par son API HTTP (WebHDFS) : pas besoin de Spark pour afficher.
-Si WEBHDFS_URL est vide, STREAM_DIR est lu comme un dossier local (tests sans HDFS).
+Si WEBHDFS_URL est vide, DATA_ROOT est lu comme un dossier local (tests sans HDFS).
 """
 
 import io
@@ -13,7 +13,9 @@ import requests
 import streamlit as st
 
 WEBHDFS_URL = os.getenv("WEBHDFS_URL", "http://namenode:9870").rstrip("/")
-STREAM_DIR = os.getenv("STREAM_DIR", "/firewatch/processed/stream").rstrip("/")
+DATA_ROOT = os.getenv("DATA_ROOT", "/firewatch").rstrip("/")
+STREAM_DIR = f"{DATA_ROOT}/processed/stream"
+BATCH_DIR = f"{DATA_ROOT}/processed/batch"
 
 
 def list_dir(path):
@@ -29,6 +31,23 @@ def list_dir(path):
     response.raise_for_status()
     files = response.json()["FileStatuses"]["FileStatus"]
     return [(f["pathSuffix"], pd.Timestamp(f["modificationTime"], unit="ms")) for f in files]
+
+
+def folder_summary(path):
+    """Nombre de fichiers et taille totale d'un dossier, ou None s'il n'existe pas."""
+    if not WEBHDFS_URL:
+        if not Path(path).is_dir():
+            return None
+        sizes = [f.stat().st_size for f in Path(path).rglob("*") if f.is_file()]
+        return len(sizes), sum(sizes)
+
+    response = requests.get(f"{WEBHDFS_URL}/webhdfs/v1{path}",
+                            params={"op": "GETCONTENTSUMMARY"}, timeout=10)
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    summary = response.json()["ContentSummary"]
+    return summary["fileCount"], summary["length"]
 
 
 @st.cache_data(max_entries=5000, show_spinner=False)
@@ -78,3 +97,8 @@ def load_windows(since):
         return windows
     latest = windows.sort_values("updated_at").drop_duplicates("window_start", keep="last")
     return latest[latest["window_start"] >= since].sort_values("window_start")
+
+
+def load_batch(table):
+    """Table calculée par le batch : daily, monthly ou geographic_cells."""
+    return read_folders([f"{BATCH_DIR}/{table}"])
