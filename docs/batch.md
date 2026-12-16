@@ -32,7 +32,7 @@ La NASA propose aussi un fichier par pays et par année, en téléchargement dir
 
 ```bash
 echo "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_Luxembourg.csv" > data/config/nasa_archive_urls.txt
-for annee in 2021 2022 2023; do
+for annee in 2021 2022 2023 2024 2025; do
   for pays in Brazil Angola Australia Zambia Mozambique South_Sudan Central_African_Republic Democratic_Republic_of_the_Congo; do
     echo "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/$annee/viirs-snpp_${annee}_$pays.csv"
   done
@@ -40,7 +40,7 @@ done >> data/config/nasa_archive_urls.txt
 wc -l data/config/nasa_archive_urls.txt
 ```
 
-Lancer ensuite le téléchargement de l'étape 4. S'il n'y a pas encore 2 Go, ajouter une année à la fin de la liste.
+Lancer ensuite le téléchargement de l'étape 4. Les fichiers de l'année en cours ne sont pas encore publiés sous cette forme : un lien vers 2026 arrêterait le téléchargement.
 
 ## Charger les fichiers dans HDFS
 
