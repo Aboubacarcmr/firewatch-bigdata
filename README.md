@@ -91,7 +91,7 @@ Dans un deuxième terminal, lancer le dashboard :
 docker compose exec pyspark-notebook streamlit run work/dashboard/app.py --server.port 8501
 ```
 
-Il y a environ 200 000 détections par jour dans le monde : le streaming met quelques minutes à tout traiter la première fois.
+Le fichier de la NASA peut contenir environ 200 000 détections, soit un jour et demi de données dans le monde : le streaming met quelques minutes à tout traiter la première fois.
 
 Le producteur a trois modes :
 
