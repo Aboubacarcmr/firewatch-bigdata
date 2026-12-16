@@ -52,7 +52,7 @@ Il faut Docker, Docker Compose et environ 8 Go de mémoire disponible. Toutes le
 ### 1. Démarrer les services
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 mkdir -p work/checkpoints && chmod a+rwx work/checkpoints
 docker compose up -d --build
 docker compose ps
