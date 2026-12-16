@@ -72,7 +72,7 @@ services:
     hostname: spark-worker
     depends_on:
       - spark-master
-    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "2", "--memory", "4G"]
+    command: ["/usr/local/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077", "--cores", "2", "--memory", "4G", "--work-dir", "/tmp/spark-work"]
 
   pyspark-notebook:
     <<: *spark
@@ -84,6 +84,10 @@ services:
     ports:
       - "8888:8888"
       - "4040-4042:4040-4042"
+      - "8501:8501"
+    environment:
+      # Lue dans le fichier .env local ; vide par défaut (mode démo possible).
+      FIRMS_MAP_KEY: ${FIRMS_MAP_KEY:-}
     command: ["start-notebook.sh", "--IdentityProvider.token="]
 
   init-data:
