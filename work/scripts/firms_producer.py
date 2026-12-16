@@ -254,6 +254,8 @@ def parse_args():
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("kafka").setLevel(logging.WARNING)
+    # Messages sans gravité quand on envoie des centaines de milliers d'événements.
+    logging.getLogger("kafka.net.selector").setLevel(logging.ERROR)
     args = parse_args()
     map_key = os.getenv("FIRMS_MAP_KEY", "").strip()
     if args.mode == "api" and not map_key:
