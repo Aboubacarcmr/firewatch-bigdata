@@ -4,6 +4,9 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
+# Liens temporaires reçus après une demande d'archive NASA.
+data/config/nasa_archive_urls.txt
+
 # Sorties et états temporaires Spark
 work/checkpoints/*
 !work/checkpoints/.gitkeep
