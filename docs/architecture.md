@@ -1,4 +1,4 @@
-# Architecture initiale
+# Architecture
 
 ```mermaid
 flowchart LR
@@ -12,4 +12,9 @@ flowchart LR
     H --> I["Dashboard"]
 ```
 
-La base contient déjà HDFS, Kafka, un Spark master, un worker et JupyterLab. Les sujets suivants restent volontairement à décider en groupe : le périmètre géographique, la période historique, les topics Kafka, les indicateurs et le choix du dashboard.
+Les choix faits en groupe sont :
+
+- **Topic Kafka :** `fire-events`, avec un message JSON par détection.
+- **Format commun :** le batch et le streaming produisent les mêmes champs, décrits dans [realtime.md](realtime.md#format-des-événements).
+- **Indicateurs :** nombre de détections et puissance des feux (FRP), par jour, mois et zone pour l'historique, et par fenêtre de 10 minutes pour le temps réel.
+- **Dashboard :** Streamlit, qui lit les résultats du streaming dans HDFS.
